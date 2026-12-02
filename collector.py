@@ -528,9 +528,23 @@ def analyse(checks: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any
                 recent_failures[-10:], "this_incident", "moderate"
             ))
 
-    storage_rx = re.compile(r"SMART overall-health.*FAILED|SMART Health Status:.*(?:BAD|FAILED)|critical_warning\s*:\s*[1-9]|medium error|I/O error|BTRFS.*(?:error|corrupt)|EXT4-fs error|XFS.*corruption|blk_update_request.*I/O error|nvme.*timeout|link down|resetting", re.I)
+    # Canary output is JSONL and contains separate graphics/storage log buffers.
+    # Do not regex the serialized object: unrelated fields can satisfy the error
+    # and device-name expressions on the same JSON line (for example, i915's
+    # "device ID" beside an old USB I/O error), creating a false critical disk.
+    storage_sources = [prev]
+    for record in checks.get("canary_log", {}).get("output", "").splitlines():
+        try:
+            payload = json.loads(record)
+        except (TypeError, ValueError):
+            continue
+        events = payload.get("journal_events", {}) if isinstance(payload, dict) else {}
+        storage_log = events.get("storage", "") if isinstance(events, dict) else ""
+        if isinstance(storage_log, str):
+            storage_sources.append(storage_log)
+    storage_rx = re.compile(r"SMART overall-health.*FAILED|SMART Health Status:.*(?:BAD|FAILED)|critical_warning\s*:\s*[1-9]|medium error|I/O error|BTRFS.*(?:error|corrupt)|EXT4-fs error|XFS.*corruption|blk_update_request.*I/O error|nvme\S*:.*(?:timeout|reset)|(?:sd[a-z]+|ata\d+(?:\.\d+)*):.*(?:timeout|reset)|link down", re.I)
     disk_events: dict[str, list[str]] = {}
-    for line in evidence_lines(all_text, storage_rx.pattern, 50):
+    for line in evidence_lines("\n".join(storage_sources), storage_rx.pattern, 50):
         dev_match = re.search(r"(?:dev(?:ice)?\s+|FAT-fs\s*\()([a-z0-9]+)\b", line, re.I)
         dev = dev_match.group(1) if dev_match else "unknown"
         disk_events.setdefault(dev, []).append(line.strip())
