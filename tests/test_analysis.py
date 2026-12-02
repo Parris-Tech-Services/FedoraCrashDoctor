@@ -263,6 +263,20 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(len(storage), 1)
         self.assertEqual(storage[0]["severity"], "info")
 
+    def test_canary_storage_and_graphics_logs_are_not_cross_matched(self):
+        import json
+        telemetry = {
+            "journal_events": {
+                "storage": "kernel: Buffer I/O error on dev sda1, logical block 43",
+                "graphics": "i915: Found device ID 9bc8; resetting display pipeline",
+            }
+        }
+        checks = {"canary_log": check("canary", json.dumps(telemetry))}
+        findings, _ = analyse(checks)
+        storage = [f for f in findings if f["category"] == "Storage"]
+        self.assertEqual([f["id"] for f in storage], ["storage_sda1"])
+        self.assertNotEqual(storage[0]["severity"], "critical")
+
     def test_unsafe_removal_is_info(self):
         checks = {
             "previous_errors": check("prev", "USB disconnect\nI/O error on dev sda1 write"),
