@@ -94,6 +94,10 @@ Run the normal test suite or the broader best-effort release validation:
 tools such as `shellcheck`, `desktop-file-validate`, and `systemd-analyze` when
 they are not installed.
 
+## Documentation quality advisory
+
+Changes to this README run the pinned [AntiSlop advisory](https://github.com/Parris-Tech-Services/AntiSlop). It reports aggregate editorial signals only and does not change the Fedora Doctor test or release gates. The workflow reads only this public README; it never targets scan reports or host evidence.
+
 ## What changed in v3
 
 - **One authentication prompt per app session.** The GUI launches one root-owned,
